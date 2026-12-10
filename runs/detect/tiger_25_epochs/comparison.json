@@ -1,0 +1,55 @@
+{
+  "test_frames": 62,
+  "image_size": 416,
+  "schedule_epochs": 25,
+  "models": {
+    "1": {
+      "weights": "runs/detect/tiger_25_epochs/weights/epoch_01.pt",
+      "AP50": 0.43237177205671146,
+      "AP75": 0.19555147107004991,
+      "AP50-95": 0.22448922062736348,
+      "precision": 0.5694322568499469,
+      "recall": 0.5
+    },
+    "5": {
+      "weights": "runs/detect/tiger_25_epochs/weights/epoch_05.pt",
+      "AP50": 0.41544699181299327,
+      "AP75": 0.22585309620373467,
+      "AP50-95": 0.22433331771834294,
+      "precision": 0.45504776965321436,
+      "recall": 0.5161290322580645
+    },
+    "10": {
+      "weights": "runs/detect/tiger_25_epochs/weights/epoch_10.pt",
+      "AP50": 0.7768037985152719,
+      "AP75": 0.6157411431929619,
+      "AP50-95": 0.508059048340317,
+      "precision": 0.8551486785873686,
+      "recall": 0.6666121936347721
+    },
+    "15": {
+      "weights": "runs/detect/tiger_25_epochs/weights/epoch_15.pt",
+      "AP50": 0.8467353011986325,
+      "AP75": 0.6136622997295297,
+      "AP50-95": 0.5283348848263442,
+      "precision": 0.8330100465086153,
+      "recall": 0.7903225806451613
+    },
+    "20": {
+      "weights": "runs/detect/tiger_25_epochs/weights/epoch_20.pt",
+      "AP50": 0.8810338097174614,
+      "AP75": 0.6607719214926776,
+      "AP50-95": 0.5610398394913944,
+      "precision": 0.9036025658316951,
+      "recall": 0.7741935483870968
+    },
+    "25": {
+      "weights": "runs/detect/tiger_25_epochs/weights/epoch_25.pt",
+      "AP50": 0.8916422289562423,
+      "AP75": 0.6997335718092514,
+      "AP50-95": 0.5690925979071965,
+      "precision": 0.9225493961497341,
+      "recall": 0.7685524136657041
+    }
+  }
+}

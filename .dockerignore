@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!requirements.txt
+!tank_detector/
+!tank_detector/**
+**/__pycache__/
+!weights/
+!weights/yolo25.pt
+!weights/faster_rcnn.pt

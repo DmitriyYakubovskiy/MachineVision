@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Поиск Tiger H1 на скриншотах War Thunder.">
+  <title>Детектор танков</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <span class="mark" aria-hidden="true"></span>
+    <span>Детектор танков</span>
+    <span id="model-status" class="model-status" aria-live="polite"></span>
+  </header>
+  <main>
+    <h1>Проверить скриншот</h1>
+    <p class="intro">Загрузите кадр из War Thunder, чтобы найти на нём Tiger H1.</p>
+    <div class="workspace">
+      <section class="upload" aria-label="Загрузка скриншота">
+        <form id="upload-form">
+          <fieldset id="model-choice">
+            <legend>Модель</legend>
+            <label class="model-option"><input type="radio" name="model" value="yolo" checked> YOLO11n</label>
+            <label class="model-option"><input type="radio" name="model" value="faster-rcnn"> Faster R-CNN</label>
+          </fieldset>
+          <label for="screenshot">Скриншот</label>
+          <input id="screenshot" type="file" accept="image/png,image/jpeg,image/webp" required>
+          <p class="hint">PNG, JPEG или WebP · до 10 МБ</p>
+          <button type="submit" id="detect" disabled>Найти танк</button>
+        </form>
+        <p id="message" role="status" aria-live="polite"></p>
+      </section>
+      <section class="preview" aria-label="Просмотр кадра">
+        <div class="empty" id="empty">
+          <span class="frame-icon" aria-hidden="true"></span>
+          <p>Здесь появится скриншот</p>
+        </div>
+        <div class="picture" id="picture" hidden>
+          <img id="image" alt="Загруженный скриншот">
+          <svg id="overlay" aria-hidden="true" preserveAspectRatio="none"></svg>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
