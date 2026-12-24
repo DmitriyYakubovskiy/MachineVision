@@ -1,4 +1,3 @@
-path: "D:/Univer_projects/MachineVision/dataset"
 train: images/train
 val: images/val
 test: images/test

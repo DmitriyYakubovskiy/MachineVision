@@ -1,0 +1,15 @@
+case,model,images,objects,tp,fp,fn,all_found,exact
+original,yolo,62,62,49,7,13,49,46
+original,faster-rcnn,62,62,42,81,20,42,24
+mirror,yolo,62,62,48,6,14,48,45
+mirror,faster-rcnn,62,62,40,70,22,40,25
+dark,yolo,62,62,47,10,15,47,43
+dark,faster-rcnn,62,62,41,58,21,41,25
+blur,yolo,62,62,46,8,16,46,44
+blur,faster-rcnn,62,62,41,70,21,41,22
+lowres,yolo,62,62,48,9,14,48,46
+lowres,faster-rcnn,62,62,44,60,18,44,27
+background,yolo,62,0,0,12,0,0,51
+background,faster-rcnn,62,0,0,24,0,0,47
+pair,yolo,31,62,49,5,13,19,18
+pair,faster-rcnn,31,62,32,23,30,10,9

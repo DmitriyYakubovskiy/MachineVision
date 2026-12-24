@@ -1,43 +1,84 @@
-# Детектор Tiger H1
+# KolobanovEye
 
-Учебный веб-сервис для War Thunder. Загрузите скриншот, выберите **YOLO11n** или **Faster R-CNN** и получите рамки поверх изображения. Обе модели обучены искать Tiger H1.
+Программа для детекции танков на изображениях. Загрузите скриншот War Thunder, выберите **YOLO11n** или **Faster R-CNN** и получите рамки поверх изображения. Обе модели обучены искать Tiger H1.
 
-## Модули
+## Материалы проекта
 
-| Модуль | Что делает |
-|---|---|
-| `config.py` | Хранит общие пути и ограничения. |
-| `dataset.py` | Читает ZIP, переводит рамки из JSON в формат YOLO и создаёт train, val и test. |
-| `train.py` | Дообучает YOLO11n и сохраняет лучшие веса эксперимента. |
-| `faster_rcnn.py` | Создаёт Faster R-CNN с MobileNetV3 и выполняет предсказание. |
-| `train_faster_rcnn.py` | Сравнивает скорости обучения Faster R-CNN и сохраняет победителя по валидации. |
-| `images.py` | Проверяет формат и размер скриншота, приводит его к RGB. |
-| `detector.py` | Загружает и хранит модель по одному правилу для обоих режимов. |
-| `yolo.py` | Загружает YOLO11n и приводит её предсказания к общему формату. |
-| `contracts.py` | Описывает общий формат рамки и ответа веб-API. |
-| `web.py` | Отдаёт страницу и принимает скриншот через HTTP. |
-| `static/` | Показывает загруженный файл и рисует предсказанные рамки. |
+- [Технический отчёт в PDF](docs/KolobanovEye.pdf) и [редактируемая версия в Word](docs/KolobanovEye.docx)
+- [Презентация с примерами детекции и заметками докладчика](docs/KolobanovEye.pptx)
+- [Шесть статей и ссылки на реализации](docs/articles/README.md)
+- [Сводка проверки в семи сценариях](experiments/scenarios/summary.csv) и [предсказания по каждому кадру](experiments/scenarios/predictions.json)
 
-## Локальный запуск в PowerShell
+## С чего начать
+
+Все команды выполняются в PowerShell из корня проекта. При первом запуске создайте окружение и установите зависимости.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### 1. Запустите распознавание одного кадра
+
+```powershell
+.\.venv\Scripts\python.exe demo.py
+```
+
+[demo.py](demo.py) берёт [тестовый кадр](dataset/images/test/00000255.png), запускает обе готовые модели и печатает рамки. Можно передать путь к своему файлу, например `.\.venv\Scripts\python.exe demo.py "C:\Screenshots\tiger.png"`.
+
+На примере YOLO возвращает одну рамку с уверенностью 84,17%. Её левый верхний угол находится в точке (718, 130), правый нижний — в (1277, 401). Faster R-CNN на том же кадре возвращает три рамки, хотя танк один.
+
+Чтобы проследить вычисления в отладчике, откройте `main()` в `demo.py` и посмотрите, как меняются данные.
+
+| Что посмотреть | Где поставить точку остановки | Что будет видно |
+|---|---|---|
+| Чтение файла | [demo.py](demo.py), строка с `decode_screenshot(data)` | В `data` лежат байты PNG. После вызова в `image` будет RGB-изображение размером 1280 × 720. |
+| Поиск танка | [yolo.py](tank_detector/yolo.py) и [faster_rcnn.py](tank_detector/faster_rcnn.py), функция `predict()` | Обе модели выдают координаты и уверенность для каждой рамки. |
+| Ответ | [demo.py](demo.py), функция `print_boxes()` | Список объектов [Detection](tank_detector/contracts.py) одного формата для обеих моделей. |
+
+### 2. Запустите веб-приложение
+
+```powershell
 .\.venv\Scripts\python.exe -m uvicorn tank_detector.web:app --host 127.0.0.1 --port 8765
 ```
 
 Откройте [локальную страницу](http://127.0.0.1:8765), выберите модель и загрузите PNG, JPEG или WebP до 10 МБ. Сервис обрабатывает снимок в памяти. Готовые веса находятся в `weights/yolo25.pt` и `weights/faster_rcnn.pt`.
 
+1. [app.js](tank_detector/static/app.js) передаёт имя модели в адресе запроса, а байты файла — в теле запроса.
+2. Функция `detect()` в [web.py](tank_detector/web.py) читает файл по частям. [images.py](tank_detector/images.py) проверяет и декодирует его.
+3. Строка `detector = detectors[model]` выбирает модель. [detector.py](tank_detector/detector.py) загружает её один раз и вызывает ту же `predict()`, что и в примере.
+4. Сервер возвращает размеры изображения и список рамок. Функция `drawBoxes()` в [app.js](tank_detector/static/app.js) рисует их поверх скриншота.
+
+<details>
+<summary>Карта проекта по задачам</summary>
+
+| Задача | Где искать |
+|---|---|
+| Проверить один кадр без сервера | [demo.py](demo.py) |
+| Изменить параметры или пути к весам | [config.py](tank_detector/config.py) |
+| Разобраться в формате рамок и ответа API | [contracts.py](tank_detector/contracts.py) |
+| Проследить загрузку файла и декодирование | [web.py](tank_detector/web.py), [images.py](tank_detector/images.py) |
+| Посмотреть, как модель остаётся в памяти | [detector.py](tank_detector/detector.py) |
+| Найти функции загрузки и распознавания | [yolo.py](tank_detector/yolo.py), [faster_rcnn.py](tank_detector/faster_rcnn.py) |
+| Изменить страницу, стили или отрисовку рамок | [index.html](tank_detector/static/index.html), [style.css](tank_detector/static/style.css), [app.js](tank_detector/static/app.js) |
+| Подготовить выборки из ZIP | [dataset.py](tank_detector/dataset.py) |
+| Посмотреть преобразование рамок и зеркалирование | [rcnn_dataset.py](tank_detector/rcnn_dataset.py) |
+| Изучить обучение | [train_yolo.py](tank_detector/train_yolo.py), [train_faster_rcnn.py](tank_detector/train_faster_rcnn.py) |
+| Проверить расчёт AP для Faster R-CNN | [metrics.py](tank_detector/metrics.py) |
+| Сравнить завершённые эксперименты | [experiments/](experiments/) |
+
+</details>
+
 ## Развёртывание в Docker
 
 ```sh
-docker build -t machinevision .
-docker run --rm -p 127.0.0.1:8001:8000 machinevision
+docker build -t kolobanoveye .
+docker run --rm --name KolobanovEye -p 127.0.0.1:8001:8000 kolobanoveye
 ```
 
 Сервис доступен на [localhost:8001](http://127.0.0.1:8001). В пробросе `127.0.0.1:8001:8000` порт `8001` открывается на компьютере, а `8000` слушает приложение внутри контейнера. Если `8001` занят, поменяйте только порт компьютера. Для хостинга с переменной окружения `PORT` контейнер слушает указанный порт. Dockerfile устанавливает PyTorch для CPU и упаковывает оба файла весов и интерфейс. Проверка состояния контейнера использует `GET /api/status`.
 
-Для загрузки проекта на GitHub добавьте код, Dockerfile, оба файла весов и каталог [experiments](experiments/). Правила `.gitignore` исключают исходный архив, распакованный датасет и промежуточные веса в `runs/`. Для сборки контейнера достаточно файлов репозитория.
+Для работы контейнера нужны только файлы веб-приложения и два готовых файла весов. [Правила сборки](.dockerignore) оставляют датасет, скрипт `demo.py` и историю экспериментов за пределами образа.
 
 ## Данные и проверка
 
@@ -48,26 +89,92 @@ docker run --rm -p 127.0.0.1:8001:8000 machinevision
 | Модель | Чекпойнт | AP50 | AP75 | AP50–95 |
 |---|---|---:|---:|---:|
 | YOLO11n | 25-я эпоха | 89,2% | 70,0% | 56,9% |
+| Faster R-CNN MobileNetV3 | 25-я эпоха, аугментации YOLO | 64,3% | 19,1% | 30,5% |
 | Faster R-CNN MobileNetV3 | 5-я эпоха, `lr=0,0003` | 74,3% | 40,8% | 39,1% |
+
+У каждой модели после 25 эпох было **278 × 25 = 6 950 показов**. У исходной Faster R-CNN за 5 эпох было 1 390 показов. Мы заново обучили Faster R-CNN из весов COCO и проверили именно 25-ю эпоху. На результат влияют и длительность обучения, и аугментации. Тестовые кадры уже использовали при выборе числа эпох YOLO.
+
+В [журнале нового запуска](experiments/faster_rcnn25.json) поле `selected` обозначает проверенную эпоху, а `best` показывает лучший результат на 60 проверочных кадрах. [Сравнение на каждом из 62 кадров](experiments/comparison25.csv) содержит число попаданий и ложных рамок для всех трёх вариантов при пороге сайта. Значения IoU указаны в процентах. Если рамок нет, стоит 0.
 
 Все измерения YOLO сохранены в [experiments/yolo.csv](experiments/yolo.csv). Таблица включает отдельные прогоны на 6 и 15 эпох, чекпойнты одного прогона на 25 эпох и последующее дообучение с 25-й до 50-й эпохи.
 
 Замеры Faster R-CNN сохранены в [experiments/faster_rcnn.json](experiments/faster_rcnn.json). Для AdamW проверили две скорости обучения по пять эпох с замороженными слоями MobileNetV3/FPN. По AP50–95 на валидации победил `lr=0,0003` (27,6% против 26,2% у `lr=0,001`). В тест вошёл чекпойнт победителя.
 
+### Проверка при настройках сайта
+
+При пороге уверенности 0,25 считаем попаданием рамку с IoU не ниже 0,50. Каждому объекту соответствует максимум одно попадание. Показатели ниже относятся к одному порогу уверенности. AP учитывает ранжирование прогнозов при разных порогах.
+
+| Проверка | YOLO11n, 25 эпох | Faster R-CNN, 25 эпох | Faster R-CNN, 5 эпох |
+|---|---:|---:|---:|
+| Найдено на исходных кадрах | 49 из 62 | 42 из 62 | 43 из 62 |
+| Лишних рамок на исходных кадрах | 7 | 81 | 19 |
+| После отражения | 48 из 62 | 40 из 62 | 40 из 62 |
+| При яркости 45% | 47 из 62 | 41 из 62 | 40 из 62 |
+| После размытия с радиусом 3 пикселя | 46 из 62 | 41 из 62 | 41 из 62 |
+| После уменьшения до 320 × 180 и возврата к 1280 × 720 | 48 из 62 | 44 из 62 | 40 из 62 |
+| Фрагменты фона с ложными срабатываниями | 11 из 62 | 15 из 62 | 6 из 62 |
+| Пары кадров, где найдены оба танка | 19 из 31 | 10 из 31 | 7 из 31 |
+
+Все варианты получены из 62 исходных кадров. В сценарии с фоном берём самый большой прямоугольный фрагмент за пределами разметки с отступом 32 пикселя. Пары составляем из двух кадров по вертикали. Для независимой оценки нужны новые сцены, включая другие карты и несколько танков на общем фоне.
+
+Чтобы повторить проверку и обновить CSV и JSON в `experiments/scenarios/`, запустите
+
+```powershell
+.\.venv\Scripts\python.exe -m tank_detector.evaluate_scenarios
+```
+
+В [сводке](experiments/scenarios/summary.csv) `tp` означает верные рамки, `fp` лишние рамки, `fn` пропуски. Поле `all_found` считает изображения, где были размеченные объекты и модель нашла их все. Поле `exact` считает изображения без пропусков и ложных срабатываний. Для фона это число изображений без рамок.
+
 ## Повторное обучение
 
-Поместите ZIP в корень проекта. Первый запуск `tank_detector.dataset` создаст каталог `dataset/`. Для другого разбиения укажите `--output`.
+### Данные
+
+Если папка `dataset/` уже есть, пропустите подготовку. Пути к выборкам в [dataset/data.yaml](dataset/data.yaml) заданы относительно самого файла. После распаковки проекта их менять не нужно.
+
+Чтобы подготовить данные с нуля, поместите исходный ZIP в корень проекта. [dataset.py](tank_detector/dataset.py) создаёт каталог с изображениями и разметкой. Для другого разбиения задайте новое число через `--seed` и новый каталог через `--output`.
 
 ```powershell
 .\.venv\Scripts\python.exe -m tank_detector.dataset
-.\.venv\Scripts\python.exe -m tank_detector.train --epochs 25 --imgsz 416 --mosaic 0 --device cpu --test
 ```
 
-Скрипт YOLO по умолчанию сохраняет лучший по валидации чекпойнт в `weights/best.pt` и оставляет веса последней эпохи в `runs/detect/`. Поставляемая модель — последняя эпоха прогона с `mosaic=0`. Для второго режима загрузите [исходные веса TorchVision](https://download.pytorch.org/models/fasterrcnn_mobilenet_v3_large_320_fpn-907ea3f9.pth) и сохраните их в `weights/fasterrcnn_coco.pth`.
+### YOLO11n
+
+[train_yolo.py](tank_detector/train_yolo.py) передаёт обучение библиотеке Ultralytics. По умолчанию это 25 эпох на CPU, размер входа 416, батч 8 и отключённая мозаика. Параметры обеих моделей собраны в [config.py](tank_detector/config.py).
 
 ```powershell
-.\.venv\Scripts\python.exe -m tank_detector.train_faster_rcnn --lr 0.0003 0.001 --epochs 5 --output weights/faster_rcnn_experiment.pt --report experiments/faster_rcnn_experiment.json
+.\.venv\Scripts\python.exe -m tank_detector.train_yolo --test
 ```
+
+Флаг `--test` проверяет на тестовых кадрах лучшие по валидации веса. Скрипт копирует их в `weights/yolo_experiment.pt`. Веса последней эпохи лежат в `runs/detect/<имя запуска>/weights/last.pt`. Для сайта выбрана именно последняя, 25-я эпоха исходного прогона. Старая команда `python -m tank_detector.train` по-прежнему запускает этот скрипт.
+
+### Faster R-CNN
+
+Понадобятся [исходные веса TorchVision](https://download.pytorch.org/models/fasterrcnn_mobilenet_v3_large_320_fpn-907ea3f9.pth) в `weights/fasterrcnn_coco.pth`. По умолчанию обучение занимает 5 эпох с батчем 4 и скоростью 0,0003.
+
+```powershell
+.\.venv\Scripts\python.exe -m tank_detector.train_faster_rcnn
+```
+
+1. [rcnn_dataset.py](tank_detector/rcnn_dataset.py) переводит центр и размеры рамки YOLO в координаты углов. При обучении с вероятностью 50% зеркально отражает и кадр, и рамки.
+2. Функция `train_one_epoch()` в [train_faster_rcnn.py](tank_detector/train_faster_rcnn.py) вычисляет ошибки и обновляет веса на каждом батче.
+3. [metrics.py](tank_detector/metrics.py) сравнивает предсказания с разметкой. После каждой эпохи скрипт проверяет AP50–95 на `val`, затем один раз проверяет победителя на `test`.
+
+Для повторения сравнения двух скоростей добавьте к команде `--lr 0.0003 0.001`. Новые веса попадут в `weights/faster_rcnn_experiment.pt`, отчёт — в `experiments/faster_rcnn_experiment.json`.
+
+Оба скрипта по умолчанию сохраняют результаты отдельно от готовых весов сайта. Чтобы сохранить несколько своих запусков, задавайте разные имена через `--output`, а для отчёта Faster R-CNN используйте `--report`.
+
+### Повторение сравнения после 25 эпох
+
+Для нового запуска Faster R-CNN и YOLO задан один набор настроек в [config.py](tank_detector/config.py). Загрузчик Ultralytics преобразует изображение и разметку вместе. Вероятность отражения по горизонтали составляет 50%, масштаб меняется от 0,5 до 1,5, сдвиг достигает 10% по каждой оси. Яркость меняется в 0,6–1,4 раза, насыщенность в 0,3–1,7 раза, оттенок сдвигается максимум на 1,5% цветового круга. Склейку кадров отключили. Проверка и тест проходят без случайных преобразований.
+
+В обоих запусках обработчик формирует кадр 416 × 416. Faster R-CNN затем уменьшает его внутри модели до 320 × 320. Группы по 4 кадра, AdamW, скорость 0,0003 и замороженные MobileNetV3 и FPN сохранили из первого эксперимента. Для подсчёта показов суммируем фактическое число примеров во всех группах, включая последнюю неполную.
+
+```powershell
+.\.venv\Scripts\python.exe -m tank_detector.train_faster_rcnn --epochs 25 --batch 4 --lr 0.0003 --yolo-augment --last
+.\.venv\Scripts\python.exe -m tank_detector.evaluate_scenarios --rcnn weights/faster_rcnn25.pt --output experiments/scenarios25
+```
+
+Первая команда сохраняет новый запуск отдельно в `weights/faster_rcnn_experiment.pt` и `experiments/faster_rcnn_experiment.json`. Вторая проверяет приложенные веса [faster_rcnn25.pt](weights/faster_rcnn25.pt) и YOLO из проекта. Чтобы проверить собственный запуск, замените путь после `--rcnn` и выберите отдельный каталог после `--output`. [Сводка](experiments/scenarios25/summary.csv) и [предсказания](experiments/scenarios25/predictions.json) относятся к двум моделям после 25 эпох. Сайт по-прежнему использует `weights/faster_rcnn.pt` после 5 эпох и `weights/yolo25.pt`.
 
 ## HTTP API
 

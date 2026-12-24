@@ -6,9 +6,10 @@ from PIL.Image import open as open_image
 from .config import MAX_IMAGE_PIXELS
 
 
-def decode_screenshot(data):
+def decode_screenshot(data: bytes | bytearray) -> Image.Image:
+    """Превращает байты файла в цветное изображение для модели."""
     try:
-        # Ultralytics replaces Image.open on import with a decoder that also tries HEIF.
+        # Храним исходную функцию Pillow, так как Ultralytics заменяет Image.open.
         with open_image(BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as image:
             if image.width * image.height > MAX_IMAGE_PIXELS:
                 raise ValueError("Изображение слишком большое. Максимум — 20 мегапикселей.")

@@ -1,31 +1,38 @@
-"""YOLO11n inference adapter."""
-
-from __future__ import annotations
+"""Загрузка YOLO11n и поиск танков на одном скриншоте."""
 
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from PIL.Image import Image
 
-from .config import CONFIDENCE_THRESHOLD
+from .config import CONFIDENCE_THRESHOLD, YOLO_IMAGE_SIZE
 from .contracts import Detection
 
-if TYPE_CHECKING:
-    from ultralytics import YOLO
 
-
-def load_model(weights: Path) -> YOLO:
+def load_model(weights: Path):
+    # Подключаем Ultralytics только при первом запуске YOLO.
     from ultralytics import YOLO
 
     return YOLO(str(weights), task="detect")
 
 
-def predict(model: YOLO, image: Image) -> list[Detection]:
-    image_size = model.overrides.get("imgsz", 416)
-    result = model.predict(image, conf=CONFIDENCE_THRESHOLD, imgsz=image_size, verbose=False)[0]
-    return [
-        Detection(xyxy=(x1, y1, x2, y2), confidence=round(float(score), 4))
-        for (x1, y1, x2, y2), score in zip(
-            result.boxes.xyxy.cpu().tolist(), result.boxes.conf.cpu().tolist()
-        )
-    ]
+def predict(model, image: Image) -> list[Detection]:
+    # YOLO сама отбрасывает рамки с низкой уверенностью.
+    image_size = model.overrides.get("imgsz", YOLO_IMAGE_SIZE)
+    results = model.predict(
+        image,
+        imgsz=image_size,
+        conf=CONFIDENCE_THRESHOLD,
+        verbose=False,
+    )
+
+    # Передали один кадр, поэтому берём первый результат.
+    boxes = results[0].boxes
+    coordinates = boxes.xyxy.cpu().tolist()
+    confidences = boxes.conf.cpu().tolist()
+
+    detections = []
+    for box, confidence in zip(coordinates, confidences):
+        detection = Detection(xyxy=box, confidence=round(confidence, 4))
+        detections.append(detection)
+
+    return detections

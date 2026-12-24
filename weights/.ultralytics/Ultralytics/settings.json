@@ -1,6 +1,6 @@
 {
   "settings_version": "0.0.8",
-  "datasets_dir": "D:\\Univer_projects\\MachineVision\\datasets",
+  "datasets_dir": "datasets",
   "weights_dir": "weights",
   "runs_dir": "runs",
   "uuid": "c0b79b01465832639c9eb0386b0fdad1920df1b1cc69a97385447fa7be5f61a1",
