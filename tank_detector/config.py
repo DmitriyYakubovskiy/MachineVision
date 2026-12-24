@@ -7,8 +7,10 @@ WEIGHTS_DIR = ROOT / "weights"
 
 # Готовые модели для веб-приложения и demo.py.
 YOLO_WEIGHTS = WEIGHTS_DIR / "yolo25.pt"
-FASTER_RCNN_WEIGHTS = WEIGHTS_DIR / "faster_rcnn.pt"
-CONFIDENCE_THRESHOLD = 0.25
+FASTER_RCNN_WEIGHTS = WEIGHTS_DIR / "faster_rcnn_flip_best.pt"  # 19-я эпоха
+# Максимум F1 на 60 кадрах валидации. См. эксперименты в thresholds/site_selected.csv.
+YOLO_CONFIDENCE = 0.33
+FASTER_RCNN_CONFIDENCE = 0.51
 
 # Обучение YOLO. Результат нового запуска сохраняем отдельно от готовой модели.
 YOLO_EPOCHS = 25

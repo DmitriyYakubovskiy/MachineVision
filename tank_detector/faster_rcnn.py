@@ -8,7 +8,7 @@ from torchvision.models.detection import fasterrcnn_mobilenet_v3_large_320_fpn
 from torchvision.models.detection.faster_rcnn import FastRCNNPredictor, FasterRCNN
 from torchvision.transforms.functional import to_tensor
 
-from .config import CONFIDENCE_THRESHOLD
+from .config import FASTER_RCNN_CONFIDENCE
 from .contracts import Detection
 
 
@@ -42,7 +42,7 @@ def load_model(weights: Path) -> FasterRCNN:
 
 
 @torch.inference_mode()
-def predict(model: FasterRCNN, image: Image) -> list[Detection]:
+def predict(model: FasterRCNN, image: Image, threshold: float = FASTER_RCNN_CONFIDENCE) -> list[Detection]:
     # TorchVision принимает список изображений в виде тензоров.
     tensor = to_tensor(image)
     results = model([tensor])
@@ -51,7 +51,7 @@ def predict(model: FasterRCNN, image: Image) -> list[Detection]:
 
     detections = []
     for box, confidence in zip(coordinates, confidences):
-        if confidence < CONFIDENCE_THRESHOLD:
+        if confidence < threshold:
             continue
 
         detection = Detection(xyxy=box, confidence=round(confidence, 4))

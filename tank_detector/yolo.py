@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PIL.Image import Image
 
-from .config import CONFIDENCE_THRESHOLD, YOLO_IMAGE_SIZE
+from .config import YOLO_CONFIDENCE, YOLO_IMAGE_SIZE
 from .contracts import Detection
 
 
@@ -15,13 +15,13 @@ def load_model(weights: Path):
     return YOLO(str(weights), task="detect")
 
 
-def predict(model, image: Image) -> list[Detection]:
+def predict(model, image: Image, threshold: float = YOLO_CONFIDENCE) -> list[Detection]:
     # YOLO сама отбрасывает рамки с низкой уверенностью.
     image_size = model.overrides.get("imgsz", YOLO_IMAGE_SIZE)
     results = model.predict(
         image,
         imgsz=image_size,
-        conf=CONFIDENCE_THRESHOLD,
+        conf=threshold,
         verbose=False,
     )
 

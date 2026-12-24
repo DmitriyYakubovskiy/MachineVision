@@ -13,7 +13,7 @@ from .config import DATASET, FASTER_RCNN_WEIGHTS, ROOT, YOLO_WEIGHTS
 from .images import decode_screenshot
 from .rcnn_dataset import read_boxes
 
-OUTPUT = ROOT / "experiments" / "scenarios"
+OUTPUT = ROOT / "experiments" / "site"
 IOU_THRESHOLD = 0.5
 
 
@@ -89,8 +89,11 @@ def compare(boxes, targets):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rcnn", type=Path, default=FASTER_RCNN_WEIGHTS, help="Веса Faster R-CNN")
+    parser.add_argument("--confidence", type=float, help="Единый порог для повторения старых экспериментов")
     parser.add_argument("--output", type=Path, default=OUTPUT, help="Каталог с результатами")
     args = parser.parse_args()
+    if args.confidence is not None and not 0 < args.confidence <= 1:
+        parser.error("Порог должен быть больше 0 и не больше 1.")
     torch.set_num_threads(4)
     paths = sorted((DATASET / "images" / "test").glob("*.png"))
     if not paths:
@@ -103,7 +106,10 @@ def main():
     frames = []
     for case, name, image, targets in scenarios(paths):
         for model_name, (model, predict) in models.items():
-            boxes = predict(model, image)
+            if args.confidence is None:
+                boxes = predict(model, image)
+            else:
+                boxes = predict(model, image, threshold=args.confidence)
             tp, fp, fn = compare(boxes, targets)
             frames.append({
                 "case": case, "frame": name, "model": model_name, "size": image.size,

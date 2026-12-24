@@ -22,7 +22,7 @@ LABEL org.opencontainers.image.title="KolobanovEye"
 
 RUN useradd --create-home --uid 10001 app
 COPY tank_detector/ ./tank_detector/
-COPY weights/yolo25.pt weights/faster_rcnn.pt ./weights/
+COPY weights/yolo25.pt weights/faster_rcnn_flip_best.pt ./weights/
 USER app
 EXPOSE 8000
 

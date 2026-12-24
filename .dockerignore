@@ -6,4 +6,4 @@
 **/__pycache__/
 !weights/
 !weights/yolo25.pt
-!weights/faster_rcnn.pt
+!weights/faster_rcnn_flip_best.pt

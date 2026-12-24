@@ -8,6 +8,7 @@ const overlay = document.querySelector("#overlay");
 const message = document.querySelector("#message");
 const modelStatus = document.querySelector("#model-status");
 const modelChoice = document.querySelector("#model-choice");
+const thresholdHint = document.querySelector("#threshold");
 const maxBytes = 10 * 1024 * 1024;
 const svgNamespace = "http://www.w3.org/2000/svg";
 let previewUrl;
@@ -22,14 +23,18 @@ async function updateModelStatus() {
   try {
     const response = await fetch("/api/status");
     if (!response.ok) throw new Error();
-    const { models } = await response.json();
-    modelStatus.textContent = models[form.elements.model.value] ? "Модель доступна" : "Нет весов модели";
+    const { models, thresholds } = await response.json();
+    const name = form.elements.model.value;
+    modelStatus.textContent = models[name] ? "Модель доступна" : "Нет весов модели";
+    thresholdHint.textContent = `Порог уверенности ${Math.round(thresholds[name] * 100)}%`;
   } catch {
+    thresholdHint.textContent = "";
     modelStatus.textContent = "Статус модели недоступен";
   }
 }
 
 modelChoice.addEventListener("change", () => {
+  thresholdHint.textContent = "";
   overlay.replaceChildren();
   showMessage("");
   updateModelStatus();

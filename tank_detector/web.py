@@ -8,7 +8,10 @@ from PIL.Image import Image
 from starlette.concurrency import run_in_threadpool
 
 from . import faster_rcnn, yolo
-from .config import FASTER_RCNN_WEIGHTS, MAX_UPLOAD_BYTES, YOLO_WEIGHTS
+from .config import (
+    FASTER_RCNN_CONFIDENCE, FASTER_RCNN_WEIGHTS, MAX_UPLOAD_BYTES,
+    YOLO_CONFIDENCE, YOLO_WEIGHTS,
+)
 from .contracts import Detection, DetectionResponse, ModelName
 from .detector import Detector, ModelUnavailable
 from .images import decode_screenshot
@@ -38,7 +41,11 @@ def status():
     models = {}
     for name, detector in detectors.items():
         models[name] = detector.weights.is_file()
-    return {"weights_available": models["yolo"], "models": models}
+    return {
+        "weights_available": models["yolo"],
+        "models": models,
+        "thresholds": {"yolo": YOLO_CONFIDENCE, "faster-rcnn": FASTER_RCNN_CONFIDENCE},
+    }
 
 
 @app.post("/api/detect")
