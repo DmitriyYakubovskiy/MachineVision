@@ -3,8 +3,15 @@ import cv2
 import numpy as np
 
 
+# Четыре прямых соседа весят по 2, четыре диагональных по 1.
+kernel = np.array([[1, 2, 1],
+                   [2, 0, 2],
+                   [1, 2, 1]], dtype=np.float32) / 12
+
+
 def gray(image):
-    return cv2.cvtColor(image, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255
+    brightness = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    return brightness.astype(np.float32) / 255
 
 
 def derivatives(a, b):
@@ -12,21 +19,28 @@ def derivatives(a, b):
     mid = (a + b) * 0.5
     ix = cv2.Sobel(mid, cv2.CV_32F, 1, 0, scale=1/8)
     iy = cv2.Sobel(mid, cv2.CV_32F, 0, 1, scale=1/8)
-    return ix, iy, b - a
+    it = b - a
+    return ix, iy, it
 
 
 def horn_schunck(ix, iy, it, u, v, weight, iterations):
-    """Минимизация квадрата невязки и штрафа λ за неоднородность поля."""
-    # Линеаризация относительно текущего смещения после совмещения кадров.
-    offset = it - ix*u - iy*v
-    denom = weight + ix*ix + iy*iy
-    kernel = np.array([[1, 2, 1], [2, 0, 2], [1, 2, 1]], np.float32) / 12
+    """Уточняем смещение по горизонтали (u) и вертикали (v)."""
+    # Кадры уже совмещены с учётом начальных u и v. При старте с нуля offset = it.
+    offset = it - ix * u - iy * v
+    denom = weight + ix**2 + iy**2
+
     for _ in range(iterations):
+        # 1. Как в среднем движутся восемь соседей?
         um = cv2.filter2D(u, -1, kernel)
         vm = cv2.filter2D(v, -1, kernel)
-        error = (ix*um + iy*vm + offset) / denom
-        u = um - ix*error
-        v = vm - iy*error
+
+        # 2. Насколько это движение объясняет изменение яркости?
+        residual = ix * um + iy * vm + offset
+        error = residual / denom
+
+        # 3. Исправляем обе компоненты. Чем больше λ, тем слабее поправка.
+        u = um - ix * error
+        v = vm - iy * error
     return u, v
 
 
@@ -35,8 +49,14 @@ def lucas_kanade(ix, iy, it, k):
     def mean(product):
         return cv2.boxFilter(product, -1, (k, k))
 
-    a, b, c = mean(ix*ix), mean(ix*iy), mean(iy*iy)
-    d, e = -mean(ix*it), -mean(iy*it)
+    # В каждом окне решаем два уравнения для поправок du и dv.
+    # a·du + b·dv = d
+    # b·du + c·dv = e
+    a = mean(ix * ix)
+    b = mean(ix * iy)
+    c = mean(iy * iy)
+    d = -mean(ix * it)
+    e = -mean(iy * it)
     det = a*c - b*b
     # Минимальное собственное число отсекает плоские области и одиночные края.
     eigen = (a + c - np.sqrt((a-c)**2 + 4*b*b)) * 0.5
@@ -46,23 +66,32 @@ def lucas_kanade(ix, iy, it, k):
     return du, dv
 
 
-def flow(first, second, method, weight=0.003, k=15, iterations=20, levels=4):
-    """От грубой оценки к точной. На каждом уровне три уточнения."""
-    if first.shape != second.shape or method not in ('HS', 'LK'):
-        raise ValueError('Проверьте размер кадров и метод.')
-    if weight <= 0 or k < 3 or k % 2 == 0:
-        raise ValueError('Нужны λ > 0 и нечётное k от 3.')
+def pyramid(first, second, levels):
+    """Готовим пары кадров от самого маленького размера до исходного."""
     pairs = [(gray(first), gray(second))]
     while len(pairs) < levels and min(pairs[-1][0].shape) >= 48:
         a, b = pairs[-1]
         pairs.append((cv2.pyrDown(a), cv2.pyrDown(b)))
+    pairs.reverse()
+    return pairs
 
-    u = v = None
-    for a, b in reversed(pairs):
+
+def flow(first, second, method, weight=0.003, k=15, iterations=20, levels=4):
+    """Начинаем с нулевого движения и уточняем его на каждом масштабе."""
+    if first.shape != second.shape or method not in ('HS', 'LK'):
+        raise ValueError('Проверьте размер кадров и метод.')
+    if weight <= 0 or k < 3 or k % 2 == 0:
+        raise ValueError('Нужны λ > 0 и нечётное k от 3.')
+
+    pairs = pyramid(first, second, levels)
+    smallest = pairs[0][0]
+    u = np.zeros_like(smallest)
+    v = np.zeros_like(smallest)
+
+    for a, b in pairs:
         h, w = a.shape
-        if u is None:
-            u, v = np.zeros_like(a), np.zeros_like(a)
-        else:
+        if u.shape != a.shape:
+            # Один пиксель на прошлом уровне соответствует двум на этом.
             u = 2 * cv2.resize(u, (w, h))
             v = 2 * cv2.resize(v, (w, h))
         y, x = np.indices(a.shape, dtype=np.float32)
@@ -85,17 +114,19 @@ def sparse(frame, u, v, threshold, step, gain):
     """На регулярной сетке рисуем только заметные перемещения."""
     result = frame.copy()
     count = 0
-    for y in range(step//2, u.shape[0], step):
-        for x in range(step//2, u.shape[1], step):
+    height, width = u.shape
+    start = step // 2
+    for y in range(start, height, step):
+        for x in range(start, width, step):
             dx, dy = u[y, x], v[y, x]
             if np.hypot(dx, dy) <= threshold:
                 continue
             end = (round(x + gain*dx), round(y + gain*dy))
             if end == (x, y):
                 continue
-            for color, thickness in [((30, 25, 10), 3), ((60, 255, 215), 1)]:
-                cv2.arrowedLine(result, (x, y), end, color, thickness,
-                                cv2.LINE_AA, tipLength=0.28)
+            # Тёмная обводка и светлая стрелка видны и на кузове, и на дороге.
+            cv2.arrowedLine(result, (x, y), end, (30, 25, 10), 3, cv2.LINE_AA, tipLength=0.28)
+            cv2.arrowedLine(result, (x, y), end, (60, 255, 215), 1, cv2.LINE_AA, tipLength=0.28)
             count += 1
     return result, count
 
@@ -103,8 +134,9 @@ def sparse(frame, u, v, threshold, step, gain):
 def dense(u, v, maximum):
     """Тон HSV задаёт направление, яркость пропорциональна модулю."""
     speed, angle = cv2.cartToPolar(u, v, angleInDegrees=True)
-    hsv = np.empty((*u.shape, 3), dtype=np.uint8)
-    hsv[..., 0] = (angle / 2) % 180
-    hsv[..., 1] = 235
-    hsv[..., 2] = np.clip(speed * (255/maximum), 0, 255)
+    height, width = u.shape
+    hsv = np.empty((height, width, 3), dtype=np.uint8)
+    hsv[..., 0] = (angle / 2) % 180  # Цвет передаёт направление.
+    hsv[..., 1] = 235                # Насыщенность одинакова везде.
+    hsv[..., 2] = np.clip(speed * (255 / maximum), 0, 255)  # Яркость передаёт скорость.
     return cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)

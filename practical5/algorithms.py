@@ -13,65 +13,97 @@ def histogram(gray, passes=0):
     """Один проход усредняет соседние столбцы с весами 1, 2, 1."""
     h = np.bincount(gray.ravel(), minlength=256).astype(float)
     for _ in range(passes):
-        h = np.convolve(np.pad(h, 1, mode='edge'), [0.25, 0.5, 0.25], 'valid')
+        padded = np.pad(h, 1, mode='edge')
+        h = np.convolve(padded, [0.25, 0.5, 0.25], 'valid')
     return h
 
 
 def peaks(h):
-    # Плато представляем его серединой, включая максимумы на краях диапазона.
-    change = np.flatnonzero(np.diff(h)) + 1
-    starts = np.r_[0, change]
-    ends = np.r_[change, len(h)]
-    values = h[starts]
-    mask = ((values > np.r_[0, values[:-1]]) &
-            (values > np.r_[values[1:], 0]))
-    points = (starts[mask] + ends[mask] - 1) // 2
+    """Пик выше обоих соседей. У плоской вершины берём середину."""
+    points = []
+    start = 0
+    for end in range(len(h)):
+        if end + 1 < len(h) and h[end] == h[end + 1]:
+            continue  # Площадка одной высоты продолжается.
+
+        left = h[start - 1] if start > 0 else 0
+        right = h[end + 1] if end + 1 < len(h) else 0
+        if h[start] > left and h[start] > right:
+            points.append((start + end) // 2)
+        start = end + 1
+
+    # Самые высокие пики нужны первыми для начального порога.
+    points = np.array(points, dtype=int)
     return points[np.argsort(-h[points])]
 
 
 def p_tile(h, percent):
-    """Из порогов -1…255 выбираем ближайшую достижимую долю ярких пикселей."""
-    bright = h.sum() - np.r_[0, np.cumsum(h)]
-    return int(np.argmin(np.abs(bright - percent * h.sum()/100))) - 1
+    """Ищем порог, при котором доля белых пикселей ближе всего к P."""
+    white = h.sum()
+    target = white * percent / 100
+    best_threshold = -1  # При T = -1 все пиксели белые.
+    best_error = abs(white - target)
+
+    for threshold, count in enumerate(h):
+        white -= count  # Белыми остаются пиксели ярче порога.
+        error = abs(white - target)
+        if error < best_error:
+            best_error = error
+            best_threshold = threshold
+    return best_threshold
 
 
 def iterative(h):
     """Итеративное разделение на два класса с обновлением порога."""
-    x = np.arange(256)
+    levels = np.arange(256)
     modes = peaks(h)
-    t = np.mean(modes[:2]) if len(modes) >= 2 else np.average(x, weights=h)
+    if len(modes) >= 2:
+        t = (modes[0] + modes[1]) / 2
+    else:
+        t = np.average(levels, weights=h)
+
     for _ in range(256):
-        dark = x <= t
-        if not h[dark].sum() or not h[~dark].sum():
+        dark = levels <= t
+        bright = levels > t
+        if h[dark].sum() == 0 or h[bright].sum() == 0:
             break
-        left = np.average(x[dark], weights=h[dark])
-        right = np.average(x[~dark], weights=h[~dark])
-        new_t = (left + right) / 2
+        dark_mean = np.average(levels[dark], weights=h[dark])
+        bright_mean = np.average(levels[bright], weights=h[bright])
+        new_t = (dark_mean + bright_mean) / 2
+        # Целые яркости уже не переходят из одной группы в другую.
         if int(new_t) == int(t):
             return float(new_t)
         t = new_t
     return float(t)
 
 
-def k_means(h, k):
-    """Взвешенный алгоритм Ллойда на 256 уровнях вместо перебора пикселей."""
-    x = np.flatnonzero(h)
-    weights = h[x]
-    k = min(k, len(x))
-    # Первый центр — главный пик. Остальные выбираем вдали от имеющихся.
+def initial_centers(h, k):
+    """Начинаем с главного пика, затем выбираем далёкие частые яркости."""
     modes = peaks(h)
     centers = [modes[0]]
+    k = min(k, np.count_nonzero(h))
+    levels = np.arange(256)
+    distance = abs(levels - centers[0])
     while len(centers) < k:
-        dist = np.min((x[:, None] - centers)**2, axis=1)
-        score = weights * dist
-        score[np.isin(x, modes)] *= 2
-        centers.append(x[np.argmax(score)])
-    centers = np.sort(np.asarray(centers, float))
+        score = h * distance**2
+        score[modes] *= 2
+        centers.append(np.argmax(score))
+        distance = np.minimum(distance, abs(levels - centers[-1]))
+    return np.array(sorted(centers), dtype=float)
+
+
+def k_means(h, k):
+    """Разделяем яркости по ближайшим центрам, затем уточняем центры."""
+    centers = initial_centers(h, k)
+    levels = np.flatnonzero(h)
     for _ in range(256):
-        labels = np.argmin(abs(x[:, None] - centers), axis=1)
-        sums = np.bincount(labels, weights=x*weights, minlength=k)
-        sizes = np.bincount(labels, weights=weights, minlength=k)
-        updated = np.divide(sums, sizes, out=centers.copy(), where=sizes > 0)
+        cuts = (centers[:-1] + centers[1:]) / 2
+        groups = np.searchsorted(cuts, levels)
+        updated = centers.copy()
+        for i in range(len(centers)):
+            group = levels[groups == i]
+            if len(group) > 0:
+                updated[i] = np.average(group, weights=h[group])
         if np.allclose(updated, centers):
             break
         centers = updated

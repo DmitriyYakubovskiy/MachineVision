@@ -29,6 +29,26 @@ COMPARE = {
 }
 
 
+def comparison_settings(method, name, params):
+    """К текущим настройкам добавляем два варианта для сравнения."""
+    if name not in COMPARE[method]:
+        return [params]
+    key, examples = COMPARE[method][name]
+    variants = [params]
+    for value in examples:
+        test = params.copy()
+        if key == 'limits':
+            test['low'], test['high'] = value
+        else:
+            test[key] = value
+        if test != params:
+            variants.append(test)
+        if len(variants) == 3:
+            break
+    sort_key = 'low' if key == 'limits' else key
+    return sorted(variants, key=lambda variant: variant[sort_key])
+
+
 class MainWindow(Viewer):
     def __init__(self):
         super().__init__('Практическая №5   /   Сегментация')
@@ -119,33 +139,27 @@ class MainWindow(Viewer):
         self.compare.addItems(['Выключено', *COMPARE[METHODS[self.method.currentText()]]])
         self.schedule()
 
-    def calculate(self):
-        method = METHODS[self.method.currentText()]
-        gray = cv2.cvtColor(self.frame, cv2.COLOR_BGR2GRAY)
+    def parameters(self, method):
+        """Читаем параметры из полей выбранного метода."""
         if self.window.value() % 2 == 0:
             self.window.setValue(self.window.value()+1)
         if self.low.value() >= self.high.value():
             self.high.setValue(self.low.value()+1)
-        smooth = self.smooth_km if method == 'km' else self.smooth_iter
-        params = dict(low=self.low.value(), high=self.high.value(),
-                      percent=self.percent.value(), passes=smooth.value(),
-                      k=self.k.value(), window=self.window.value(),
-                      statistic=self.stat.currentText(), t=self.t.value())
-        variants = [params]
-        if self.compare.currentIndex() > 0:
-            key, choices = COMPARE[method][self.compare.currentText()]
-            for value in choices:
-                test = params.copy()
-                if key == 'limits':
-                    test['low'], test['high'] = value
-                else:
-                    test[key] = value
-                if test not in variants:
-                    variants.append(test)
-                if len(variants) == 3:
-                    break
-            variants.sort(key=lambda p: p['low'] if key == 'limits' else p[key])
+        if method == 'edges':
+            return dict(low=self.low.value(), high=self.high.value())
+        if method == 'ptile':
+            return dict(percent=self.percent.value())
+        if method == 'iter':
+            return dict(passes=self.smooth_iter.value())
+        if method == 'km':
+            return dict(k=self.k.value(), passes=self.smooth_km.value())
+        return dict(window=self.window.value(), statistic=self.stat.currentText(), t=self.t.value())
 
+    def calculate(self):
+        method = METHODS[self.method.currentText()]
+        gray = cv2.cvtColor(self.frame, cv2.COLOR_BGR2GRAY)
+        params = self.parameters(method)
+        variants = comparison_settings(method, self.compare.currentText(), params)
         items = [('Исходное изображение', self.frame)]
         plots = []
         hint = ''

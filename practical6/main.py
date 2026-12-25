@@ -1,10 +1,31 @@
 """Практическая работа №6. Запуск из каталога проекта командой python main.py."""
 import sys
-import cv2
-from PyQt6.QtWidgets import QApplication, QLabel
+from PyQt6.QtWidgets import QApplication
 
 import algorithms as alg
 from widgets import Viewer, row, combo, number, button
+
+
+BY_WEIGHT = 'Сравнить λ'
+BY_THRESHOLD = 'Сравнить T'
+BY_WINDOW = 'Сравнить k'
+
+
+def compare_values(current, examples):
+    """Текущее значение и два отличающихся от него примера."""
+    others = [value for value in examples if value != current]
+    return sorted([current] + others[:2])
+
+
+def settings(mode, weight, k, t):
+    """Меняем только один параметр, остальные оставляем как в окне."""
+    if mode == BY_WEIGHT:
+        return [(w, k, t) for w in compare_values(weight, [0.003, 0.08, 0.015])]
+    if mode == BY_THRESHOLD:
+        return [(weight, k, threshold) for threshold in compare_values(t, [2, 14, 7])]
+    if mode == BY_WINDOW:
+        return [(weight, size, t) for size in compare_values(k, [11, 25, 5])]
+    return [(weight, k, t)]
 
 
 class MainWindow(Viewer):
@@ -22,7 +43,7 @@ class MainWindow(Viewer):
         bar.addStretch()
 
         bar = row(self.options)
-        self.mode = combo(bar, ['Штрихи и цвет', 'Сравнить λ', 'Сравнить T', 'Сравнить k'])
+        self.mode = combo(bar, ['Штрихи и цвет', BY_WEIGHT, BY_THRESHOLD, BY_WINDOW])
         self.gain = number(bar, 'Длина ×', 0.1, 100, 1, 0.5, 1)
         self.maximum = number(bar, 'Предел цвета', 1, 500, 20)
         bar.addStretch()
@@ -41,13 +62,16 @@ class MainWindow(Viewer):
         self.weight.setEnabled(hs)
         self.iterations.setEnabled(hs)
         self.k.setEnabled(not hs)
-        if self.mode.currentIndex() == (3 if hs else 1):
+        incompatible = BY_WINDOW if hs else BY_WEIGHT
+        if self.mode.currentText() == incompatible:
             self.mode.setCurrentIndex(0)
         self.schedule()
 
     def change_mode(self):
-        if self.mode.currentIndex() in [1, 3]:
-            self.method.setCurrentIndex(int(self.mode.currentIndex() == 3))
+        if self.mode.currentText() == BY_WEIGHT:
+            self.method.setCurrentIndex(0)
+        elif self.mode.currentText() == BY_WINDOW:
+            self.method.setCurrentIndex(1)
         self.schedule()
 
     def changed_frame(self):
@@ -65,28 +89,14 @@ class MainWindow(Viewer):
         return self.cache[key]
 
     def calculate(self):
-        mode = self.mode.currentIndex()
         weight, k, t = self.weight.value(), self.k.value(), self.threshold.value()
         if k % 2 == 0:
             k += 1
             self.k.setValue(k)
-        settings = [(weight, k, t)]
-        # Текущий параметр и два других значения на той же паре кадров.
-        if mode:
-            choices = {1: [0.003, 0.08, 0.015], 2: [2, 14, 7], 3: [11, 25, 5]}
-            index = {1: 0, 2: 2, 3: 1}[mode]
-            for value in choices[mode]:
-                test = list(settings[0])
-                test[index] = value
-                if tuple(test) not in settings:
-                    settings.append(tuple(test))
-                if len(settings) == 3:
-                    break
-            settings.sort(key=lambda s: s[index])
-
+        variants = settings(self.mode.currentText(), weight, k, t)
         pair = f'Кадры {self.index} → {self.index+1}'
         items = [(f'Исходный кадр   ·   {pair}', self.frame)]
-        for w, size, threshold in settings:
+        for w, size, threshold in variants:
             u, v = self.get_flow(w, size)
             arrows, count = alg.sparse(self.frame, u, v, threshold,
                                        self.step.value(), self.gain.value())
@@ -96,16 +106,15 @@ class MainWindow(Viewer):
             if (w, size, threshold) == (weight, k, t):
                 self.arrows = arrows
                 self.colors = alg.dense(u, v, self.maximum.value())
-        if mode == 0:
+        if len(variants) == 1:
             items = [items[1], (f'Плотный поток   ·   {pair}', self.colors)]
-        self.display(items)
-        if mode:
-            self.hint.setText('Показаны три значения параметра. T задаёт минимальный модуль '
-                              'смещения в пикселях за кадр. Шаг сетки указан в пикселях.')
-        else:
             self.hint.setText('Направление движения    → красный      ↓ жёлто-зелёный      '
                               '← голубой      ↑ фиолетовый.     Яркость растёт с модулем '
                               'смещения до предела цвета в пикселях за кадр.')
+        else:
+            self.hint.setText('Показаны три значения параметра. T задаёт минимальный модуль '
+                              'смещения в пикселях за кадр. Шаг сетки указан в пикселях.')
+        self.display(items)
 
 
 if __name__ == '__main__':
